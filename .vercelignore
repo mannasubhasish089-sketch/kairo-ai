@@ -1,0 +1,16 @@
+.git
+.env
+*.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/dist
+**/.vite
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+.playwright-mcp
+backend/tests
+frontend/src/test

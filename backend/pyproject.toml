@@ -1,0 +1,33 @@
+[project]
+name = "my-project-backend"
+version = "0.1.0"
+description = "FastAPI streaming AI chat backend backed by MongoDB Atlas"
+requires-python = ">=3.12"
+dependencies = [
+    "certifi>=2024.8.30",
+    "fastapi>=0.115.0",
+    "httpx>=0.28.0",
+    "pydantic-settings>=2.7.0",
+    "pymongo>=4.11.0",
+    "python-multipart>=0.0.20",
+    "uvicorn[standard]>=0.34.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.vercel]
+entrypoint = "app.main:app"
