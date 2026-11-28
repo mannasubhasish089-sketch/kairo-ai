@@ -1,0 +1,95 @@
+name: Deploy KAIRO to Render
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_BACKEND_ID: srv-dc5k31d6e07s73b2pq9g
+      RENDER_FRONTEND_ID: srv-dc5k3ah7lnhs73c9bb2g
+      RENDER_BACKEND_URL: https://kairo-ai-api.onrender.com
+      RENDER_FRONTEND_URL: https://kairo-ai-blv2.onrender.com
+    steps:
+      - name: Trigger Render deploys and wait until live
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+
+          api_base = "https://api.render.com/v1"
+          token = os.environ["RENDER_API_KEY"].strip()
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/json",
+              "Content-Type": "application/json",
+          }
+
+          def req(method, path, body=None):
+              data = json.dumps(body).encode("utf-8") if body is not None else None
+              request = urllib.request.Request(f"{api_base}{path}", data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as resp:
+                      return resp.status, json.loads(resp.read().decode("utf-8"))
+              except urllib.error.HTTPError as exc:
+                  msg = exc.read().decode("utf-8", errors="replace")
+                  raise RuntimeError(f"Render API {method} {path} failed ({exc.code}): {msg}")
+
+          services = [
+              ("backend", os.environ["RENDER_BACKEND_ID"]),
+              ("frontend", os.environ["RENDER_FRONTEND_ID"]),
+          ]
+
+          deploy_ids = {}
+          for label, svc_id in services:
+              status, data = req("POST", f"/services/{svc_id}/deploys", {})
+              dep_id = data.get("id") or data.get("deploy", {}).get("id")
+              if not dep_id:
+                  raise RuntimeError(f"Missing deploy id for {label}: {data}")
+              deploy_ids[label] = (svc_id, dep_id)
+              print(f"Triggered {label} deploy {dep_id} (HTTP {status})", flush=True)
+
+          in_progress = {"created", "queued", "build_in_progress", "update_in_progress", "pre_deploy_in_progress"}
+          deadline = time.time() + 420
+          pending = dict(deploy_ids)
+          while pending and time.time() < deadline:
+              for label in list(pending):
+                  svc_id, dep_id = pending[label]
+                  _, dep = req("GET", f"/services/{svc_id}/deploys/{dep_id}")
+                  dep_status = dep.get("status")
+                  if dep_status == "live":
+                      print(f"{label} deploy {dep_id} is live!", flush=True)
+                      del pending[label]
+                  elif dep_status not in in_progress:
+                      raise RuntimeError(f"{label} deploy {dep_id} ended with status={dep_status}")
+                  else:
+                      print(f"Waiting {label} ({dep_id}): {dep_status}", flush=True)
+              if pending:
+                  time.sleep(10)
+
+          if pending:
+              raise RuntimeError(f"Timed out waiting for Render deploys: {pending}")
+          PY
+
+      - name: Verify live Render health and frontend
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 -H "Origin: ${{ env.RENDER_FRONTEND_URL }}" "${{ env.RENDER_BACKEND_URL }}/api/health"
+          echo ""
+          curl -fsS --retry 3 --retry-delay 5 "${{ env.RENDER_FRONTEND_URL }}/" >/dev/null
+          echo "Render frontend and backend verified OK."
