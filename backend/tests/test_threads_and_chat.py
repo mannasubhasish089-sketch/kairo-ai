@@ -338,6 +338,22 @@ async def test_image_history_crud_and_search(client: AsyncClient) -> None:
     got = await client.get(f"/api/threads/{tid}")
     assert got.status_code == 200
     assert got.json()["images"][0]["prompt"] == long_prompt
+    first_img_id = got.json()["images"][0]["id"]
+    second_img_id = got.json()["images"][1]["id"]
 
-    del_resp = await client.delete(f"/api/threads/{tid}")
-    assert del_resp.status_code == 204
+    # Delete one individual image -> thread stays with remaining image and updated preview
+    del_one = await client.delete(f"/api/images/history/{tid}/{second_img_id}")
+    assert del_one.status_code == 200
+    del_one_data = del_one.json()
+    assert del_one_data["deleted_thread"] is False
+    assert del_one_data["thread"]["message_count"] == 1
+    assert del_one_data["thread"]["preview_image"] == "data:image/jpeg;base64,BBBB"
+
+    # Delete the final remaining image -> removes the entire empty image history thread
+    del_last = await client.delete(f"/api/images/history/{tid}/{first_img_id}")
+    assert del_last.status_code == 200
+    assert del_last.json()["deleted_thread"] is True
+    assert del_last.json()["thread"] is None
+
+    missing = await client.get(f"/api/threads/{tid}")
+    assert missing.status_code == 404

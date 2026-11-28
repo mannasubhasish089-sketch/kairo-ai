@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  deleteImageFromHistory,
   deleteThread,
   fetchHealth,
   fetchModels,
@@ -58,6 +59,37 @@ function writeStored(key, value) {
   } catch {
     // ignore
   }
+}
+
+function mergeServerImagesWithUiKeys(
+  serverImages = [],
+  existingGallery = [],
+  newestUiKey = null
+) {
+  const existingKeyById = new Map();
+  for (const item of existingGallery) {
+    if (item?.id && item?._uiKey) {
+      existingKeyById.set(item.id, item._uiKey);
+    }
+  }
+  const reversed = [...serverImages].reverse();
+  return reversed.map((img, idx) => ({
+    ...img,
+    _uiKey:
+      existingKeyById.get(img.id) || (idx === 0 && newestUiKey ? newestUiKey : img.id),
+  }));
+}
+
+function toThreadSummary(detail) {
+  return {
+    thread_id: detail.thread_id,
+    kind: detail.kind || 'chat',
+    title: detail.title,
+    preview_image: detail.preview_image ?? null,
+    created_at: detail.created_at,
+    updated_at: detail.updated_at,
+    message_count: detail.message_count ?? detail.images?.length ?? 0,
+  };
 }
 
 export function useChatApp() {
@@ -127,11 +159,15 @@ export function useChatApp() {
   const [activeImageThreadId, setActiveImageThreadId] = useState(null);
   const [imageGallery, setImageGallery] = useState([]);
   const [isLoadingImageThread, setIsLoadingImageThread] = useState(false);
+  const [isSavingImage, setIsSavingImage] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamError, setStreamError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const abortRef = useRef(null);
+  const imageThreadCacheRef = useRef(new Map());
+  const imageGalleryRef = useRef(imageGallery);
+  imageGalleryRef.current = imageGallery;
 
   useEffect(() => {
     const activeTheme = getThemeById(themeId);
@@ -235,70 +271,146 @@ export function useChatApp() {
     setSidebarOpen(false);
   }, []);
 
-  const selectThread = useCallback(async (threadId, kindHint = null) => {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-    setIsStreaming(false);
-    setStreamError('');
-    setSidebarOpen(false);
+  const upsertThreadSummary = useCallback((detail) => {
+    const summary = toThreadSummary(detail);
+    setThreads((prev) => [
+      summary,
+      ...prev.filter((t) => t.thread_id !== summary.thread_id),
+    ]);
+  }, []);
 
-    if (kindHint === 'image') {
-      setActiveSection('image');
-      setActiveImageThreadId(threadId);
-      setIsLoadingImageThread(true);
-    } else {
-      setActiveSection('chat');
-      setActiveThreadId(threadId);
-      setIsLoadingThread(true);
-    }
+  const selectThread = useCallback(
+    async (threadId, kindHint = null) => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+      setIsStreaming(false);
+      setStreamError('');
+      setSidebarOpen(false);
 
-    try {
-      const detail = await fetchThreadDetail(threadId);
-      if (detail.kind === 'image') {
+      if (kindHint === 'image') {
         setActiveSection('image');
-        setActiveImageThreadId(detail.thread_id);
-        setImageGallery([...(detail.images || [])].reverse());
+        setActiveImageThreadId(threadId);
+        const cachedGallery = imageThreadCacheRef.current.get(threadId);
+        if (cachedGallery) {
+          setImageGallery(cachedGallery);
+          setIsLoadingImageThread(false);
+          return;
+        }
+        setIsLoadingImageThread(true);
       } else {
         setActiveSection('chat');
-        setActiveThreadId(detail.thread_id);
-        setMessages(detail.messages || []);
+        setActiveThreadId(threadId);
+        setIsLoadingThread(true);
       }
-    } catch (err) {
-      setStreamError(err.message || 'Failed to load history item.');
-    } finally {
-      setIsLoadingThread(false);
-      setIsLoadingImageThread(false);
-    }
-  }, []);
+
+      try {
+        const detail = await fetchThreadDetail(threadId);
+        if (detail.kind === 'image') {
+          const stableGallery = mergeServerImagesWithUiKeys(detail.images || []);
+          imageThreadCacheRef.current.set(detail.thread_id, stableGallery);
+          setActiveSection('image');
+          setActiveImageThreadId(detail.thread_id);
+          setImageGallery(stableGallery);
+        } else {
+          setActiveSection('chat');
+          setActiveThreadId(detail.thread_id);
+          setMessages(detail.messages || []);
+        }
+      } catch (err) {
+        setStreamError(err.message || 'Failed to load history item.');
+      } finally {
+        setIsLoadingThread(false);
+        setIsLoadingImageThread(false);
+      }
+    },
+    []
+  );
 
   const recordGeneratedImage = useCallback(
     async (result) => {
+      const uiKey = `img-ui-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const optimisticItem = {
         ...result,
-        id: `temp-img-${Date.now()}`,
+        id: uiKey,
+        _uiKey: uiKey,
       };
-      setImageGallery((prev) => [optimisticItem, ...prev]);
+      const optimisticGallery = [optimisticItem, ...imageGalleryRef.current];
+      setImageGallery(optimisticGallery);
+      setIsSavingImage(true);
 
-      const saved = await saveImageHistory({
-        threadId: activeImageThreadId,
-        prompt: result.prompt,
-        src: result.src,
-        thumbnail: result.thumbnail,
-        model: result.model,
-        modelLabel: result.modelLabel,
-        ratio: result.ratio,
-      });
+      try {
+        const saved = await saveImageHistory({
+          threadId: activeImageThreadId,
+          prompt: result.prompt,
+          src: result.src,
+          thumbnail: result.thumbnail,
+          model: result.model,
+          modelLabel: result.modelLabel,
+          ratio: result.ratio,
+        });
 
-      if (saved?.thread_id) {
-        setActiveImageThreadId(saved.thread_id);
-        setImageGallery([...(saved.images || [])].reverse());
-        await loadThreads(searchQuery);
+        if (saved?.thread_id) {
+          const stableGallery = mergeServerImagesWithUiKeys(
+            saved.images || [],
+            optimisticGallery,
+            uiKey
+          );
+          imageThreadCacheRef.current.set(saved.thread_id, stableGallery);
+          setActiveImageThreadId(saved.thread_id);
+          setImageGallery(stableGallery);
+          if (searchQuery.trim()) {
+            await loadThreads(searchQuery);
+          } else {
+            upsertThreadSummary(saved);
+          }
+        }
+        return saved;
+      } finally {
+        setIsSavingImage(false);
       }
-      return saved;
     },
-    [activeImageThreadId, loadThreads, searchQuery]
+    [activeImageThreadId, loadThreads, searchQuery, upsertThreadSummary]
+  );
+
+  const removeImageItem = useCallback(
+    async (imageId) => {
+      const targetThreadId = activeImageThreadId;
+      const previousGallery = imageGalleryRef.current;
+      const optimisticRemaining = previousGallery.filter(
+        (img) => (img.id || img._uiKey) !== imageId
+      );
+      setImageGallery(optimisticRemaining);
+
+      if (!targetThreadId || String(imageId).startsWith('img-ui-')) {
+        if (targetThreadId && optimisticRemaining.length > 0) {
+          imageThreadCacheRef.current.set(targetThreadId, optimisticRemaining);
+        }
+        return;
+      }
+
+      try {
+        const res = await deleteImageFromHistory(targetThreadId, imageId);
+        if (res?.deleted_thread) {
+          imageThreadCacheRef.current.delete(targetThreadId);
+          setActiveImageThreadId((curr) => (curr === targetThreadId ? null : curr));
+          setThreads((prev) => prev.filter((t) => t.thread_id !== targetThreadId));
+        } else if (res?.thread) {
+          const stableGallery = mergeServerImagesWithUiKeys(
+            res.thread.images || [],
+            optimisticRemaining
+          );
+          imageThreadCacheRef.current.set(targetThreadId, stableGallery);
+          setImageGallery(stableGallery);
+          upsertThreadSummary(res.thread);
+        }
+      } catch (err) {
+        setImageGallery(previousGallery);
+        throw err;
+      }
+    },
+    [activeImageThreadId, upsertThreadSummary]
   );
 
   const runStreamTurn = useCallback(
@@ -436,6 +548,7 @@ export function useChatApp() {
   const removeThread = useCallback(
     async (threadId) => {
       await deleteThread(threadId);
+      imageThreadCacheRef.current.delete(threadId);
       setThreads((prev) => prev.filter((t) => t.thread_id !== threadId));
       if (activeThreadId === threadId) {
         setActiveThreadId(null);
@@ -482,6 +595,7 @@ export function useChatApp() {
     activeImageThreadId,
     imageGallery,
     isLoadingImageThread,
+    isSavingImage,
     isStreaming,
     streamError,
     setStreamError,
@@ -491,6 +605,7 @@ export function useChatApp() {
     startNewImage,
     selectThread,
     recordGeneratedImage,
+    removeImageItem,
     sendMessage,
     stopStreaming,
     regenerateLast,

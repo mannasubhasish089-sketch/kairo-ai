@@ -8,10 +8,18 @@ import {
   Loader2,
   RotateCcw,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { IMAGE_MODELS, IMAGE_RATIOS } from '../themes';
 import { generateImageWithPuter } from '../api/puterClient';
+
+function inferDownloadExt(src) {
+  if (typeof src !== 'string') return 'png';
+  if (src.startsWith('data:image/webp')) return 'webp';
+  if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/jpg')) return 'jpg';
+  return 'png';
+}
 
 export function ImageStudio({
   imageModelId,
@@ -20,13 +28,16 @@ export function ImageStudio({
   onSelectImageRatio,
   gallery: controlledGallery,
   isLoadingHistory = false,
+  isSavingHistory = false,
   onImageGenerated,
+  onDeleteImage,
 }) {
   const [prompt, setPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState('');
   const [localGallery, setLocalGallery] = useState([]);
   const [copiedId, setCopiedId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const gallery = controlledGallery ?? localGallery;
 
@@ -42,16 +53,34 @@ export function ImageStudio({
         model: imageModelId,
         ratioId: imageRatioId,
       });
+      setPrompt('');
+      setIsGenerating(false);
       if (onImageGenerated) {
         await onImageGenerated(result);
       } else {
         setLocalGallery((prev) => [result, ...prev]);
       }
-      setPrompt('');
     } catch (err) {
       setError(err?.message || 'Image generation failed.');
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleDelete = async (imageId) => {
+    if (!imageId || deletingId === imageId) return;
+    setError('');
+    if (onDeleteImage) {
+      setDeletingId(imageId);
+      try {
+        await onDeleteImage(imageId);
+      } catch (err) {
+        setError(err?.message || 'Could not delete image.');
+      } finally {
+        setDeletingId((curr) => (curr === imageId ? null : curr));
+      }
+    } else {
+      setLocalGallery((prev) => prev.filter((item) => (item._uiKey || item.id) !== imageId));
     }
   };
 
@@ -71,11 +100,30 @@ export function ImageStudio({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
         <div className="mx-auto w-full max-w-4xl space-y-6">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Image Studio</h1>
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Generate images from prompts and revisit creations anytime from sidebar history.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Image Studio</h1>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Generate images from prompts and revisit creations anytime from sidebar history.
+              </p>
+            </div>
+            {isSavingHistory && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderWidth: '1px',
+                  borderStyle: 'solid',
+                  borderColor: 'var(--border-subtle)',
+                  borderRadius: 'var(--radius-control)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Loader2 className="h-3 w-3 animate-spin" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                <span>Saving to history...</span>
+              </span>
+            )}
           </div>
 
           <form
@@ -260,8 +308,10 @@ export function ImageStudio({
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {gallery.map((item, idx) => {
-                const itemKey = item.id || `${item.createdAt || item.created_at}-${idx}`;
+                const itemKey = item._uiKey || item.id || `${item.createdAt || item.created_at}-${idx}`;
+                const targetDeleteId = item.id || item._uiKey;
                 const modelLabel = item.modelLabel || item.model_label || item.model;
+                const fileExt = inferDownloadExt(item.src);
                 return (
                   <figure
                     key={itemKey}
@@ -278,6 +328,8 @@ export function ImageStudio({
                     <img
                       src={item.src}
                       alt={item.prompt}
+                      loading="lazy"
+                      decoding="async"
                       className="h-64 w-full object-cover"
                     />
                     <figcaption className="flex flex-1 flex-col justify-between gap-3 p-3.5">
@@ -333,7 +385,7 @@ export function ImageStudio({
 
                           <a
                             href={item.src}
-                            download={`image-${idx + 1}.png`}
+                            download={`image-${idx + 1}.${fileExt}`}
                             aria-label={`Download image ${idx + 1}`}
                             title="Download image"
                             className="p-1.5"
@@ -348,6 +400,25 @@ export function ImageStudio({
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                           </a>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(targetDeleteId)}
+                            disabled={deletingId === targetDeleteId}
+                            aria-label={`Delete image ${idx + 1}`}
+                            title="Delete image"
+                            className="cursor-pointer p-1.5 transition-opacity disabled:opacity-50"
+                            style={{
+                              backgroundColor: 'var(--bg-canvas)',
+                              borderWidth: 'var(--border-width)',
+                              borderStyle: 'solid',
+                              borderColor: 'var(--border-strong)',
+                              borderRadius: 'var(--radius-control)',
+                              color: 'var(--danger)',
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
                     </figcaption>

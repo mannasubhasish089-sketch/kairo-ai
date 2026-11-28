@@ -66,6 +66,15 @@ class ImageRecordRequest(BaseModel):
     ratio: str = Field(default="1:1", min_length=1, max_length=24)
 
 
+class ImageDeleteResponse(BaseModel):
+    """Result after removing a single image from an image history session."""
+
+    thread_id: str
+    image_id: str
+    deleted_thread: bool = False
+    thread: ThreadDetail | None = None
+
+
 class RenameThreadRequest(BaseModel):
     """Payload to rename an existing thread."""
 

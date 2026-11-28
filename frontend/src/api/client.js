@@ -72,6 +72,13 @@ export function saveImageHistory({
   });
 }
 
+export function deleteImageFromHistory(threadId, imageId) {
+  return requestJson(
+    `/images/history/${encodeURIComponent(threadId)}/${encodeURIComponent(imageId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function transcribeAudio(
   audioBlob,
   filename = 'recording.webm',

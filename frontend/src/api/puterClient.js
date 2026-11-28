@@ -103,7 +103,7 @@ async function createImageThumbnail(src, targetSize = 128) {
   });
 }
 
-async function optimizeImageForHistory(src, maxDataUriLength = 3_400_000) {
+async function optimizeImageForHistory(src, maxDataUriLength = 1_100_000) {
   if (!src || !src.startsWith('data:') || src.length <= maxDataUriLength) {
     return src;
   }
@@ -118,7 +118,7 @@ async function optimizeImageForHistory(src, maxDataUriLength = 3_400_000) {
       try {
         const iw = img.naturalWidth || img.width || 1024;
         const ih = img.naturalHeight || img.height || 1024;
-        const maxDim = 1536;
+        const maxDim = 1280;
         const ratio = Math.min(1, maxDim / Math.max(iw, ih));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(iw * ratio));
@@ -129,7 +129,7 @@ async function optimizeImageForHistory(src, maxDataUriLength = 3_400_000) {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        for (const quality of [0.9, 0.82, 0.72]) {
+        for (const quality of [0.88, 0.8, 0.7]) {
           const webp = canvas.toDataURL('image/webp', quality);
           if (webp.startsWith('data:image/') && webp.length <= maxDataUriLength) {
             resolve(webp);

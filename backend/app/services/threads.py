@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Depends
 
 from app.db import MongoManager, get_mongo_manager
-from app.schemas import ImageItemOut, MessageOut, ThreadDetail, ThreadSummary
+from app.schemas import ImageDeleteResponse, ImageItemOut, MessageOut, ThreadDetail, ThreadSummary
 
 
 def utc_now() -> datetime:
@@ -280,6 +280,49 @@ class ThreadRepository:
         }
         await self._col.insert_one(doc)
         return self._to_detail(doc)
+
+    async def delete_image_item(self, thread_id: str, image_id: str) -> ImageDeleteResponse | None:
+        """Delete one generated image from a thread, or delete the thread if none remain."""
+        existing = await self._col.find_one({"thread_id": thread_id})
+        if existing is None or existing.get("kind") != "image":
+            return None
+
+        current_images = list(existing.get("images", []))
+        remaining = [img for img in current_images if img.get("id") != image_id]
+        if len(remaining) == len(current_images):
+            return None
+
+        if not remaining:
+            await self._col.delete_one({"thread_id": thread_id})
+            return ImageDeleteResponse(
+                thread_id=thread_id,
+                image_id=image_id,
+                deleted_thread=True,
+                thread=None,
+            )
+
+        now = utc_now()
+        latest = remaining[-1]
+        preview = latest.get("thumbnail") or (
+            latest.get("src") if len(latest.get("src", "")) <= 250_000 else None
+        )
+        updated = await self._col.find_one_and_update(
+            {"thread_id": thread_id},
+            {
+                "$set": {
+                    "images": remaining,
+                    "preview_image": preview,
+                    "updated_at": now,
+                }
+            },
+            return_document=True,
+        )
+        return ImageDeleteResponse(
+            thread_id=thread_id,
+            image_id=image_id,
+            deleted_thread=False,
+            thread=self._to_detail(updated),
+        )
 
 
 def get_thread_repo(

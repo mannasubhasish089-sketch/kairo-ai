@@ -47,6 +47,7 @@ export default function App() {
     activeImageThreadId,
     imageGallery,
     isLoadingImageThread,
+    isSavingImage,
     isStreaming,
     streamError,
     setStreamError,
@@ -56,6 +57,7 @@ export default function App() {
     startNewImage,
     selectThread,
     recordGeneratedImage,
+    removeImageItem,
     sendMessage,
     stopStreaming,
     regenerateLast,
@@ -123,7 +125,9 @@ export default function App() {
               onSelectImageRatio={setImageRatioId}
               gallery={imageGallery}
               isLoadingHistory={isLoadingImageThread}
+              isSavingHistory={isSavingImage}
               onImageGenerated={recordGeneratedImage}
+              onDeleteImage={removeImageItem}
             />
           ) : (
             <>

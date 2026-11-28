@@ -502,8 +502,22 @@ describe('App UI', () => {
     });
 
     let storedThreads = [];
-    globalThis.fetch = vi.fn((url) => {
+    globalThis.fetch = vi.fn((url, opts = {}) => {
       const target = String(url);
+      const method = String(opts?.method || 'GET').toUpperCase();
+      if (target.includes('/api/images/history/') && method === 'DELETE') {
+        storedThreads = [];
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            thread_id: 'img-thread-1',
+            image_id: 'img-1',
+            deleted_thread: true,
+            thread: null,
+          }),
+        });
+      }
       if (target.includes('/api/images/history')) {
         storedThreads = [
           {
@@ -576,5 +590,13 @@ describe('App UI', () => {
     expect(await screen.findByRole('heading', { name: /image studio/i })).toBeInTheDocument();
     expect(await screen.findByAltText(longPrompt)).toBeInTheDocument();
     expect(screen.getByText(longPrompt)).toBeInTheDocument();
+
+    // Delete individual image directly from the 4th card button
+    fireEvent.click(screen.getByRole('button', { name: /delete image 1/i }));
+    await waitFor(() => {
+      expect(screen.queryByAltText(longPrompt)).not.toBeInTheDocument();
+      expect(screen.getByText('No images generated yet')).toBeInTheDocument();
+    });
+    expect(within(sidebar).queryByText('A cinematic wide shot of a futuristic floating…')).not.toBeInTheDocument();
   });
 });

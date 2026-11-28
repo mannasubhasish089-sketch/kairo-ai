@@ -14,6 +14,7 @@ from pymongo.errors import PyMongoError
 from app.config import Settings, get_settings
 from app.schemas import (
     ChatStreamRequest,
+    ImageDeleteResponse,
     ImageRecordRequest,
     RenameThreadRequest,
     ThreadDetail,
@@ -253,3 +254,16 @@ async def save_image_history(
         model_label=payload.model_label,
         ratio=payload.ratio,
     )
+
+
+@router.delete("/images/history/{thread_id}/{image_id}", response_model=ImageDeleteResponse)
+async def delete_image_history_item(
+    thread_id: str,
+    image_id: str,
+    repo: Annotated[ThreadRepository, Depends(get_thread_repo)],
+) -> ImageDeleteResponse:
+    """Delete a single image from an image history thread."""
+    result = await repo.delete_image_item(thread_id, image_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+    return result
