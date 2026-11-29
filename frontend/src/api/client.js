@@ -79,6 +79,26 @@ export function deleteImageFromHistory(threadId, imageId) {
   );
 }
 
+export function createShareLink(payload) {
+  return requestJson('/shares', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchSharedSnapshot(shareId) {
+  return requestJson(`/shares/${encodeURIComponent(shareId)}`);
+}
+
+export function deleteShareLink(shareId, deleteToken) {
+  return requestJson(`/shares/${encodeURIComponent(shareId)}`, {
+    method: 'DELETE',
+    headers: {
+      'X-Share-Delete-Token': deleteToken,
+    },
+  });
+}
+
 export async function transcribeAudio(
   audioBlob,
   filename = 'recording.webm',

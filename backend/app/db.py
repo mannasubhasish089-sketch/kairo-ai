@@ -38,6 +38,9 @@ class MongoManager:
             threads = self.db["threads"]
             await threads.create_index("thread_id", unique=True)
             await threads.create_index([("updated_at", DESCENDING)])
+            shares = self.db["shared_links"]
+            await shares.create_index("share_id", unique=True)
+            await shares.create_index([("created_at", DESCENDING)])
             return True
         except PyMongoError:
             return False
@@ -64,6 +67,12 @@ class MongoManager:
         if self.db is None:
             raise RuntimeError("Database connection is not initialized")
         return self.db["threads"]
+
+    def get_shares_collection(self) -> AsyncCollection:
+        """Return the shared_links collection or raise if DB is uninitialized."""
+        if self.db is None:
+            raise RuntimeError("Database connection is not initialized")
+        return self.db["shared_links"]
 
 
 def get_mongo_manager(request: Request) -> MongoManager:

@@ -128,3 +128,66 @@ class TtsRequest(BaseModel):
     voice_id: str = Field(min_length=1, max_length=96)
     rate: float = Field(default=1.0, ge=0.5, le=2.0)
 
+
+ShareScope = Literal["single", "full"]
+
+
+class ShareMessageIn(BaseModel):
+    """Client fallback message item when creating a share without a saved thread."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: str | None = Field(default=None, max_length=128)
+    role: MessageRole
+    content: str = Field(min_length=1, max_length=64000)
+    provider: str | None = Field(default=None, max_length=32)
+    model: str | None = Field(default=None, max_length=128)
+    created_at: datetime | None = None
+
+
+class ShareImageIn(BaseModel):
+    """Client fallback image item when creating a share without a saved image thread."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: str | None = Field(default=None, max_length=128)
+    prompt: str = Field(min_length=1, max_length=32000)
+    src: str = Field(min_length=1, max_length=12_000_000)
+    thumbnail: str | None = Field(default=None, max_length=300_000)
+    model: str = Field(min_length=1, max_length=128)
+    model_label: str = Field(min_length=1, max_length=160)
+    ratio: str = Field(default="1:1", min_length=1, max_length=24)
+    created_at: datetime | None = None
+
+
+class CreateShareRequest(BaseModel):
+    """Payload to create a read-only public snapshot share link."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    kind: ThreadKind
+    scope: ShareScope = "single"
+    thread_id: str | None = Field(default=None, max_length=128)
+    target_id: str | None = Field(default=None, max_length=128)
+    title: str | None = Field(default=None, max_length=120)
+    messages: list[ShareMessageIn] = Field(default_factory=list, max_length=500)
+    images: list[ShareImageIn] = Field(default_factory=list, max_length=50)
+
+
+class SharePublicOut(BaseModel):
+    """Public read-only snapshot returned for a shared chat or image link."""
+
+    share_id: str
+    kind: ThreadKind
+    scope: ShareScope
+    title: str
+    created_at: datetime
+    messages: list[MessageOut] = Field(default_factory=list)
+    images: list[ImageItemOut] = Field(default_factory=list)
+
+
+class ShareCreateResponse(SharePublicOut):
+    """Created share snapshot including creator-only revoke token."""
+
+    delete_token: str
+

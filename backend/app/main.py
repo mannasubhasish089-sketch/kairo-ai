@@ -10,7 +10,7 @@ from pymongo.errors import PyMongoError
 
 from app.config import get_settings
 from app.db import MongoManager
-from app.routers import chat, health, models
+from app.routers import chat, health, models, shares
 
 
 def create_app() -> FastAPI:
@@ -44,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(models.router, prefix="/api")
     app.include_router(chat.router, prefix="/api")
+    app.include_router(shares.router, prefix="/api")
 
     @app.exception_handler(PyMongoError)
     async def pymongo_exception_handler(_request: Request, _exc: PyMongoError) -> JSONResponse:

@@ -6,6 +6,7 @@ import {
   Copy,
   Loader2,
   RotateCcw,
+  Share2,
   Square,
   User,
   Volume2,
@@ -20,6 +21,7 @@ function AssistantActions({
   isLatest,
   isStreaming,
   onRegenerate,
+  onShare,
   speakingMsgId,
   loadingTtsId,
   onToggleSpeak,
@@ -89,6 +91,19 @@ function AssistantActions({
         )}
       </button>
 
+      {onShare && (
+        <button
+          type="button"
+          onClick={onShare}
+          aria-label="Share response"
+          className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Share</span>
+        </button>
+      )}
+
       {isLatest && (
         <button
           type="button"
@@ -111,6 +126,7 @@ export function MessageList({
   streamError,
   onDismissError,
   onRegenerate,
+  onShareMessage,
   ttsVoiceId,
   ttsRate,
   onReportError,
@@ -250,6 +266,7 @@ export function MessageList({
                   isLatest={isLatestAssistant}
                   isStreaming={Boolean(msg.isStreaming)}
                   onRegenerate={onRegenerate}
+                  onShare={onShareMessage ? () => onShareMessage(index, msg) : undefined}
                   speakingMsgId={speakingMsgId}
                   loadingTtsId={loadingTtsId}
                   onToggleSpeak={handleToggleSpeak}

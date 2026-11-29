@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from app.config import Settings, get_settings
 from app.db import get_mongo_manager
 from app.main import create_app
+from app.services.shares import ShareRepository, get_share_repo
 from app.services.threads import ThreadRepository, get_thread_repo
 
 
@@ -123,6 +124,11 @@ def fake_collection() -> FakeMongoCollection:
 
 
 @pytest.fixture
+def fake_shares_collection() -> FakeMongoCollection:
+    return FakeMongoCollection()
+
+
+@pytest.fixture
 def fake_mongo() -> FakeMongoManager:
     return FakeMongoManager(healthy=True)
 
@@ -144,6 +150,7 @@ def test_settings() -> Settings:
 @pytest.fixture
 async def client(
     fake_collection: FakeMongoCollection,
+    fake_shares_collection: FakeMongoCollection,
     fake_mongo: FakeMongoManager,
     test_settings: Settings,
 ):
@@ -151,6 +158,9 @@ async def client(
     app.dependency_overrides[get_settings] = lambda: test_settings
     app.dependency_overrides[get_mongo_manager] = lambda: fake_mongo
     app.dependency_overrides[get_thread_repo] = lambda: ThreadRepository(fake_collection)
+    app.dependency_overrides[get_share_repo] = lambda: ShareRepository(
+        fake_shares_collection, fake_collection
+    )
 
     async with AsyncClient(
         transport=ASGITransport(app=app),

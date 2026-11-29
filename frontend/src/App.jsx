@@ -9,11 +9,23 @@ import { ContactModal } from './components/ContactModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ImageStudio } from './components/ImageStudio';
 import { WebsiteTour } from './components/WebsiteTour';
+import { ShareModal } from './components/ShareModal';
+import { SharedView } from './components/SharedView';
 
-export default function App() {
+function getShareIdFromLocation() {
+  if (typeof window === 'undefined') return null;
+  const pathMatch = window.location.pathname.match(/^\/share\/([A-Za-z0-9_-]+)\/?$/);
+  if (pathMatch) return pathMatch[1];
+  const params = new URLSearchParams(window.location.search);
+  const queryShare = params.get('share');
+  return queryShare && /^[A-Za-z0-9_-]+$/.test(queryShare) ? queryShare : null;
+}
+
+function ChatWorkspace() {
   const [contactOpen, setContactOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState(null);
 
   const {
     activeSection,
@@ -128,6 +140,15 @@ export default function App() {
               isSavingHistory={isSavingImage}
               onImageGenerated={recordGeneratedImage}
               onDeleteImage={removeImageItem}
+              onShareImage={(item, idx) =>
+                setShareTarget({
+                  kind: 'image',
+                  threadId: activeImageThreadId,
+                  targetId: item.id || item._uiKey,
+                  images: imageGallery,
+                  selectedIndex: idx,
+                })
+              }
             />
           ) : (
             <>
@@ -155,6 +176,15 @@ export default function App() {
                   streamError={streamError}
                   onDismissError={() => setStreamError('')}
                   onRegenerate={regenerateLast}
+                  onShareMessage={(idx, msg) =>
+                    setShareTarget({
+                      kind: 'chat',
+                      threadId: activeThreadId,
+                      targetId: msg.id,
+                      messages,
+                      selectedIndex: idx,
+                    })
+                  }
                   ttsVoiceId={ttsVoiceId}
                   ttsRate={ttsRate}
                   onReportError={setStreamError}
@@ -203,6 +233,34 @@ export default function App() {
         onClose={() => setTourOpen(false)}
         themeId={themeId}
       />
+
+      <ShareModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </div>
   );
+}
+
+export default function App() {
+  const [shareId, setShareId] = useState(getShareIdFromLocation);
+
+  useEffect(() => {
+    const syncRoute = () => setShareId(getShareIdFromLocation());
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  if (shareId) {
+    return (
+      <SharedView
+        shareId={shareId}
+        onOpenApp={() => {
+          if (typeof window !== 'undefined') {
+            window.history.pushState({}, '', '/');
+          }
+          setShareId(null);
+        }}
+      />
+    );
+  }
+
+  return <ChatWorkspace />;
 }

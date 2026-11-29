@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RotateCcw,
+  Share2,
   Sparkles,
   Trash2,
   X,
@@ -31,6 +32,7 @@ export function ImageStudio({
   isSavingHistory = false,
   onImageGenerated,
   onDeleteImage,
+  onShareImage,
 }) {
   const [prompt, setPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -400,6 +402,27 @@ export function ImageStudio({
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                           </a>
+
+                          {onShareImage && (
+                            <button
+                              type="button"
+                              onClick={() => onShareImage(item, idx)}
+                              disabled={isSavingHistory && String(item.id || '').startsWith('img-ui-')}
+                              aria-label={`Share image ${idx + 1}`}
+                              title="Share image"
+                              className="cursor-pointer p-1.5 transition-opacity disabled:opacity-50"
+                              style={{
+                                backgroundColor: 'var(--bg-canvas)',
+                                borderWidth: 'var(--border-width)',
+                                borderStyle: 'solid',
+                                borderColor: 'var(--border-strong)',
+                                borderRadius: 'var(--radius-control)',
+                                color: 'var(--text-primary)',
+                              }}
+                            >
+                              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
 
                           <button
                             type="button"
